@@ -3,9 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-
-DEFAULT_MARGIN_BIAS_X = 0
-DEFAULT_MARGIN_BIAS_Y = 0
+from .app import AppSettings, run_jobs, validate_settings
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -13,8 +11,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="scan2book",
         description="Deskew scanned PDF pages and normalize their layout.",
     )
-    parser.add_argument("input_pdf", help="Source scanned PDF")
-    parser.add_argument("output_pdf", help="Path for cleaned PDF")
+    parser.add_argument("input_pdf", nargs="?", help="Source scanned PDF")
+    parser.add_argument("output_pdf", nargs="?", help="Path for cleaned PDF")
+    parser.add_argument("--input-dir", type=Path, help="Directory containing source PDF files")
+    parser.add_argument("--output-dir", type=Path, help="Directory for batch output PDF files")
+    parser.add_argument("--suffix", default="_2book", help="Suffix to append to batch output filenames (default: _2book)")
     parser.add_argument("--dpi", type=int, default=300, help="Rasterization DPI (default: 300)")
     parser.add_argument("--margin", type=int, default=0, help="Default output margin in pixels at render DPI")
     parser.add_argument("--margin-left", type=int, help="Override left margin in pixels")
@@ -53,73 +54,35 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    input_path = Path(args.input_pdf)
-    if not input_path.is_file():
-        parser.error(f"Input PDF does not exist: {input_path}")
-    if args.dpi <= 0:
-        parser.error("--dpi must be greater than 0")
-    if args.margin < 0:
-        parser.error("--margin must be 0 or greater")
-    for name in ("margin_left", "margin_top", "margin_right", "margin_bottom"):
-        value = getattr(args, name)
-        if value is not None and value < 0:
-            parser.error(f"--{name.replace('_', '-')} must be 0 or greater")
-    if args.max_skew < 0:
-        parser.error("--max-skew must be 0 or greater")
-    for name in ("crop_pad_left", "crop_pad_top", "crop_pad_right", "crop_pad_bottom", "trim_left", "trim_top", "trim_right", "trim_bottom"):
-        value = getattr(args, name)
-        if value < 0:
-            parser.error(f"--{name.replace('_', '-')} must be 0 or greater")
-    if not 0.0 <= args.top_exclude_pct < 0.5:
-        parser.error("--top-exclude-pct must be in [0.0, 0.5)")
-    if not 0.0 <= args.bottom_exclude_pct < 0.5:
-        parser.error("--bottom-exclude-pct must be in [0.0, 0.5)")
-    if args.min_component_area < 0:
-        parser.error("--min-component-area must be 0 or greater")
-    if args.min_component_width < 1:
-        parser.error("--min-component-width must be at least 1")
-    if args.min_component_height < 1:
-        parser.error("--min-component-height must be at least 1")
-    for name in ("left_edge_percentile", "right_edge_percentile", "top_edge_percentile", "bottom_edge_percentile"):
-        value = getattr(args, name)
-        if not 0.0 <= value <= 100.0:
-            parser.error(f"--{name.replace('_', '-')} must be in [0.0, 100.0]")
-    for name in ("content_width_percentile", "content_height_percentile"):
-        value = getattr(args, name)
-        if not 0.0 <= value <= 100.0:
-            parser.error(f"--{name.replace('_', '-')} must be in [0.0, 100.0]")
-    if args.left_edge_percentile > args.right_edge_percentile:
-        parser.error("--left-edge-percentile must be less than or equal to --right-edge-percentile")
-    if args.top_edge_percentile > args.bottom_edge_percentile:
-        parser.error("--top-edge-percentile must be less than or equal to --bottom-edge-percentile")
+    try:
+        validate_settings(_build_settings(args))
+    except ValueError as error:
+        parser.error(str(error))
 
 
-def _resolve_margin(base_margin: int, override: int | None, delta: int) -> int:
-    if override is not None:
-        return override
-    return max(0, base_margin + delta)
-
-
-def main() -> None:
-    parser = build_parser()
-    args = parser.parse_args()
-    from .pipeline import PipelineOptions, clean_pdf
-
-    validate_args(parser, args)
-
-    options = PipelineOptions(
+def _build_settings(args: argparse.Namespace) -> AppSettings:
+    return AppSettings(
+        input_pdf=None if args.input_pdf is None else Path(args.input_pdf),
+        output_pdf=None if args.output_pdf is None else Path(args.output_pdf),
+        input_dir=args.input_dir,
+        output_dir=args.output_dir,
+        suffix=args.suffix,
         dpi=args.dpi,
+        margin=args.margin,
+        margin_left=args.margin_left,
+        margin_top=args.margin_top,
+        margin_right=args.margin_right,
+        margin_bottom=args.margin_bottom,
         crop_pad_left=args.crop_pad_left,
         crop_pad_top=args.crop_pad_top,
         crop_pad_right=args.crop_pad_right,
         crop_pad_bottom=args.crop_pad_bottom,
-        margin_left=_resolve_margin(args.margin, args.margin_left, DEFAULT_MARGIN_BIAS_X),
-        margin_top=_resolve_margin(args.margin, args.margin_top, DEFAULT_MARGIN_BIAS_Y),
-        margin_right=_resolve_margin(args.margin, args.margin_right, -DEFAULT_MARGIN_BIAS_X),
-        margin_bottom=_resolve_margin(args.margin, args.margin_bottom, -DEFAULT_MARGIN_BIAS_Y),
-        page_size_mode=args.page_size,
+        trim_left=args.trim_left,
+        trim_top=args.trim_top,
+        trim_right=args.trim_right,
+        trim_bottom=args.trim_bottom,
+        page_size=args.page_size,
         max_skew=args.max_skew,
-        skip_blank_pages=args.skip_blank_pages,
         top_exclude_pct=args.top_exclude_pct,
         bottom_exclude_pct=args.bottom_exclude_pct,
         min_component_area=args.min_component_area,
@@ -129,15 +92,19 @@ def main() -> None:
         right_edge_percentile=args.right_edge_percentile,
         top_edge_percentile=args.top_edge_percentile,
         bottom_edge_percentile=args.bottom_edge_percentile,
-        trim_left=args.trim_left,
-        trim_top=args.trim_top,
-        trim_right=args.trim_right,
-        trim_bottom=args.trim_bottom,
         content_width_percentile=args.content_width_percentile,
         content_height_percentile=args.content_height_percentile,
+        skip_blank_pages=args.skip_blank_pages,
         verbose=args.verbose,
     )
-    clean_pdf(args.input_pdf, args.output_pdf, options)
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+
+    validate_args(parser, args)
+    run_jobs(_build_settings(args))
 
 
 if __name__ == "__main__":

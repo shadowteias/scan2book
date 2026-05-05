@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
 from .image_ops import (
     DetectionOptions,
@@ -49,15 +50,31 @@ class PipelineOptions:
     verbose: bool
 
 
+@dataclass(frozen=True)
+class PipelineProgress:
+    stage: str
+    current_page: int
+    total_pages: int
+    message: str
+
+
 def _log(enabled: bool, message: str) -> None:
     if enabled:
         print(message)
 
 
-def clean_pdf(input_path: str, output_path: str, options: PipelineOptions) -> None:
+def clean_pdf(
+    input_path: str,
+    output_path: str,
+    options: PipelineOptions,
+    progress_callback: Callable[[PipelineProgress], None] | None = None,
+) -> None:
     pages, metadata = render_pages(input_path, dpi=options.dpi)
     if not pages:
         raise ValueError("Input PDF contains no pages")
+
+    if progress_callback is not None:
+        progress_callback(PipelineProgress(stage="loaded", current_page=0, total_pages=len(pages), message=f"Loaded {len(pages)} page(s)"))
 
     metrics: list[PageMetrics] = []
     rotated_pages: list[np.ndarray] = []
@@ -74,7 +91,7 @@ def clean_pdf(input_path: str, output_path: str, options: PipelineOptions) -> No
         bottom_edge_percentile=options.bottom_edge_percentile,
     )
 
-    for page in pages:
+    for index, page in enumerate(pages, start=1):
         mask = build_foreground_mask(page.image)
         skew_mask = build_skew_mask(mask)
         angle = estimate_skew_angle(skew_mask, max_skew_degrees=options.max_skew)
@@ -101,6 +118,15 @@ def clean_pdf(input_path: str, output_path: str, options: PipelineOptions) -> No
             continue
 
         _log(options.verbose, f"Page {page.index + 1}: skew={angle:.2f}°, bounds={bounds}")
+        if progress_callback is not None:
+            progress_callback(
+                PipelineProgress(
+                    stage="page",
+                    current_page=index,
+                    total_pages=len(pages),
+                    message=f"Processed page {index}/{len(pages)}",
+                )
+            )
         rotated_pages.append(rotated_image)
         content_bounds_list.append(bounds)
         metrics.append(
@@ -123,6 +149,8 @@ def clean_pdf(input_path: str, output_path: str, options: PipelineOptions) -> No
                 final_pages.append(image.copy())
             else:
                 final_pages.append(crop_to_bounds(image, bounds))
+        if progress_callback is not None:
+            progress_callback(PipelineProgress(stage="saving", current_page=len(pages), total_pages=len(pages), message="Saving output PDF"))
         save_pdf(output_path, final_pages, dpi=options.dpi, metadata=metadata)
         return
 
@@ -171,4 +199,6 @@ def clean_pdf(input_path: str, output_path: str, options: PipelineOptions) -> No
             )
         )
 
+    if progress_callback is not None:
+        progress_callback(PipelineProgress(stage="saving", current_page=len(pages), total_pages=len(pages), message="Saving output PDF"))
     save_pdf(output_path, final_pages, dpi=options.dpi, metadata=metadata)

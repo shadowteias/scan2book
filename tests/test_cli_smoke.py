@@ -1,7 +1,8 @@
 import tempfile
 from pathlib import Path
 
-from scan2book.cli import DEFAULT_MARGIN_BIAS_X, DEFAULT_MARGIN_BIAS_Y, _resolve_margin, build_parser, validate_args
+from scan2book.app import DEFAULT_MARGIN_BIAS_X, DEFAULT_MARGIN_BIAS_Y, _resolve_margin
+from scan2book.cli import build_parser, validate_args
 
 
 def test_cli_parses_defaults() -> None:
@@ -21,6 +22,16 @@ def test_cli_parses_defaults() -> None:
     assert args.trim_bottom == 0
     assert args.content_width_percentile == 85.0
     assert args.content_height_percentile == 90.0
+    assert args.suffix == "_2book"
+
+
+def test_cli_parses_batch_mode_args() -> None:
+    parser = build_parser()
+    args = parser.parse_args(["--input-dir", "scan", "--output-dir", "out", "--suffix", "_2book"])
+
+    assert str(args.input_dir) == "scan"
+    assert str(args.output_dir) == "out"
+    assert args.suffix == "_2book"
 
 
 def test_resolve_margin_biases_defaults_as_expected() -> None:
