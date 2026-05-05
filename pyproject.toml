@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scan2book"
+version = "0.1.0"
+description = "Deskew and normalize scanned PDF pages for stable reading"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "numpy>=1.26",
+  "opencv-python-headless>=4.8",
+  "PyMuPDF>=1.24",
+]
+
+[project.scripts]
+scan2book = "scan2book.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
