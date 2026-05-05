@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 scan2book = "scan2book.cli:main"
+scan2book-gui = "scan2book.gui:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

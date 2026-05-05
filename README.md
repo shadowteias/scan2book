@@ -86,6 +86,111 @@ scan2book input.pdf output.pdf --page-size tight --margin 12 --content-width-per
 
 `tight` mode can make page sizes more uniform, but it may introduce more whitespace or more resizing than `crop` mode.
 
+### 5. Process every PDF in a folder
+
+```bash
+scan2book --input-dir scan --output-dir out
+```
+
+By default, batch mode appends `_2book` to each output filename.
+
+For example:
+
+- `라크리모사_1o1_윤현승.pdf`
+- becomes `라크리모사_1o1_윤현승_2book.pdf`
+
+If you want a different suffix:
+
+```bash
+scan2book --input-dir scan --output-dir out --suffix _cleaned
+```
+
+## Desktop GUI
+
+There is also a simple desktop GUI.
+
+Run it with:
+
+```bash
+scan2book-gui
+```
+
+The GUI supports:
+
+- single PDF mode
+- folder batch mode
+- file/folder picker buttons
+- editable defaults for the most important options
+- a responsive background conversion worker so the window does not freeze during long jobs
+- progress and log output while conversion is running
+
+## Running the GUI on a Windows PC without Python installed
+
+The conservative recommendation is **not** to distribute a PyInstaller exe for this project at the moment.
+
+This project depends on native packages such as:
+
+- OpenCV (`cv2`)
+- NumPy
+- PyMuPDF (`fitz`)
+
+Those packages can make frozen-exe packaging fragile, especially on newer Python releases.
+
+### Recommended safe path
+
+Use a **portable app folder** that includes its own Python 3.12 runtime.
+
+Build that folder on Windows with **Python 3.12 x64**.
+
+Do **not** use Python 3.14 for this packaging workflow.
+
+### Build steps on Windows
+
+From the project root:
+
+```bash
+python --version
+python -m venv runtime
+runtime\Scripts\python.exe -m pip install --upgrade pip
+runtime\Scripts\python.exe -m pip install .
+```
+
+Make sure that `python --version` shows **Python 3.12.x** before creating the `runtime` folder.
+
+If your system has multiple Python versions and `python` is not 3.12, use the exact 3.12 executable path instead.
+
+Then launch the GUI with:
+
+```bash
+run_scan2book_gui.bat
+```
+
+This batch file looks for:
+
+```text
+runtime\Scripts\scan2book-gui.exe
+runtime\Scripts\pythonw.exe
+```
+
+and runs the GUI from that bundled runtime.
+
+### What to distribute
+
+Distribute the whole folder containing:
+
+- `runtime/`
+- `run_scan2book_gui.bat`
+- your project files if you want the source to remain visible, or a small packaged app folder containing the installed runtime plus launcher
+
+That way, the target Windows PC does not need a separately installed Python.
+
+### Notes
+
+- Build on Windows if you want a Windows-ready bundle.
+- Use Python 3.12 x64 for the build runtime.
+- This approach is less elegant than a single exe, but it is more conservative for this dependency set.
+- If you already created a broken PyInstaller build, delete those artifacts and use the bundled-runtime folder approach instead.
+
 ## Important options
 
 ### Content crop and padding
@@ -153,6 +258,12 @@ The repository intentionally ignores `scan/` and `out/` because those folders ma
 - It works on rasterized page images, so very poor scans may still need manual tuning.
 - Some page designs such as heavy illustrations, dark borders, or unusual title pages may produce weaker auto-detection.
 - Mild skew correction is supported, but the current stable version prefers avoiding harmful over-correction.
+
+## Future work
+
+Planned follow-up work is tracked in `DEVELOPMENT_NOTES.md`.
+
+That file is intended to make it easy for a later session to continue development without re-discovering the current project state.
 
 ## Development
 
